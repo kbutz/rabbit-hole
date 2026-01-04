@@ -4,6 +4,7 @@ from fastapi.responses import FileResponse
 from fastapi.middleware.cors import CORSMiddleware
 import wikipedia
 import random
+import books
 
 app = FastAPI()
 
@@ -33,3 +34,7 @@ def expand_topic(topic: str):
     except wikipedia.exceptions.DisambiguationError as e:
         # Return a few disambiguation options
         return {"topic": topic, "related": e.options[:5]}
+
+@app.get("/api/books/related")
+def get_related_books(book_title: str):
+    return books.get_related_books_data(book_title)

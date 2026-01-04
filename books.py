@@ -1,0 +1,175 @@
+import requests
+import os
+import logging
+import google.generativeai as genai
+import json
+
+# Configure logging
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)
+
+# Configure Gemini
+GOOGLE_API_KEY = os.environ.get("GOOGLE_API_KEY")
+if GOOGLE_API_KEY:
+    genai.configure(api_key=GOOGLE_API_KEY)
+
+def search_book_open_library(query):
+    """
+    Search for a book on Open Library and return metadata.
+    """
+    try:
+        url = "https://openlibrary.org/search.json"
+        params = {"q": query, "limit": 1}
+        response = requests.get(url, params=params)
+        response.raise_for_status()
+        data = response.json()
+
+        if data.get("numFound", 0) > 0:
+            doc = data["docs"][0]
+            return {
+                "title": doc.get("title"),
+                "author_name": doc.get("author_name", ["Unknown"])[0],
+                "key": doc.get("key"), # Work ID like /works/OL123W
+                "isbn": doc.get("isbn", [])
+            }
+        return None
+    except Exception as e:
+        logger.error(f"Error searching Open Library: {e}")
+        return None
+
+def fetch_wikidata_influences(author_name):
+    """
+    Query Wikidata for authors influenced by or influencing the given author.
+    Returns a list of books (notable works) from related authors.
+    """
+    url = "https://query.wikidata.org/sparql"
+
+    # This SPARQL query finds authors who influenced or were influenced by the given author
+    # and selects one notable work for them.
+    sparql_query = f"""
+    SELECT ?relatedAuthorLabel ?bookLabel ?relationType WHERE {{
+      # Find the author item by name
+      ?author rdfs:label "{author_name}"@en.
+
+      {{
+        # Influenced BY
+        ?relatedAuthor wdt:P737 ?author.
+        BIND("influenced_by" AS ?relationType)
+      }}
+      UNION
+      {{
+        # Influenced
+        ?author wdt:P737 ?relatedAuthor.
+        BIND("influenced" AS ?relationType)
+      }}
+
+      # Get a notable work or just a work
+      ?relatedAuthor wdt:P800 ?book.
+
+      # Labels
+      SERVICE wikibase:label {{ bd:serviceParam wikibase:language "[AUTO_LANGUAGE],en". }}
+    }}
+    LIMIT 10
+    """
+
+    try:
+        response = requests.get(url, params={'format': 'json', 'query': sparql_query})
+        response.raise_for_status()
+        data = response.json()
+
+        results = []
+        seen_books = set()
+
+        for item in data['results']['bindings']:
+            book_title = item.get('bookLabel', {}).get('value')
+            author = item.get('relatedAuthorLabel', {}).get('value')
+            relation = item.get('relationType', {}).get('value')
+
+            if book_title and book_title not in seen_books:
+                seen_books.add(book_title)
+                results.append({
+                    "title": book_title,
+                    "author": author,
+                    "type": "influence",
+                    "relation_detail": relation
+                })
+        return results
+    except Exception as e:
+        logger.error(f"Error querying Wikidata: {e}")
+        return []
+
+def fetch_ai_recommendations(book_title, author_name):
+    """
+    Use Gemini to get recommendations.
+    """
+    if not GOOGLE_API_KEY:
+        logger.warning("No Google API Key found. Skipping AI recommendations.")
+        # Fallback or empty
+        return []
+
+    try:
+        model = genai.GenerativeModel('gemini-1.5-pro-latest') # Or gemini-pro
+        prompt = (f"Based on discussions from Reddit, Goodreads, and literary forums, "
+                  f"what are 3 books consistently recommended to readers who enjoyed '{book_title}' by {author_name}? "
+                  f"Return ONLY a JSON array of objects with keys 'title' and 'author'. "
+                  f"Example: [{{\"title\": \"The Light Fantastic\", \"author\": \"Terry Pratchett\"}}]")
+
+        response = model.generate_content(prompt)
+        text = response.text
+
+        # Clean up code blocks if present
+        if text.startswith("```json"):
+            text = text[7:]
+        if text.endswith("```"):
+            text = text[:-3]
+
+        recommendations = json.loads(text.strip())
+
+        results = []
+        for rec in recommendations:
+            results.append({
+                "title": rec.get("title"),
+                "author": rec.get("author"),
+                "type": "recommendation"
+            })
+        return results
+    except Exception as e:
+        logger.error(f"Error fetching AI recommendations: {e}")
+        return []
+
+def get_related_books_data(query):
+    """
+    Main entry point to get related books.
+    """
+    # 1. Search for the book
+    core_book = search_book_open_library(query)
+
+    if not core_book:
+        return {"error": "Book not found"}
+
+    results = []
+
+    # Add the core book itself as the source
+    results.append({
+        "title": core_book['title'],
+        "author": core_book['author_name'],
+        "type": "source"
+    })
+
+    # 2. Parallel Fetching (Sequential here for simplicity, but could be async)
+
+    # Influences
+    influences = fetch_wikidata_influences(core_book['author_name'])
+    results.extend(influences)
+
+    # Recommendations
+    recommendations = fetch_ai_recommendations(core_book['title'], core_book['author_name'])
+    results.extend(recommendations)
+
+    # We could add Open Library "works" links here if we find an API for citations
+    # currently Open Library doesn't expose citations easily in the free API.
+
+    return {
+        "source_book": core_book,
+        "related": results
+    }
