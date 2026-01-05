@@ -150,10 +150,13 @@
                                 let color = '#97c2fc'; // Default blue
                                 if (book.type === 'influence') color = '#97c2fc'; // Blue
                                 if (book.type === 'recommendation') color = '#ffcc99'; // Orange
+                                if (book.type === 'citation') color = '#99ff99'; // Green
 
                                 let tooltip = `${book.type}: ${book.title} by ${book.author}`;
                                 if (book.reason) {
                                     tooltip += `\n\nWhy: ${book.reason}`;
+                                } else if (book.context) {
+                                     tooltip += `\n\nContext: ${book.context}`;
                                 } else if (book.relation_detail) {
                                      tooltip += `\n\nRelation: ${book.relation_detail}`;
                                 }

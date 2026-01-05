@@ -155,6 +155,49 @@ Example: [{{"title": "The Light Fantastic", "author": "Terry Pratchett", "reason
         logger.error(f"Error fetching AI recommendations: {e}")
         return []
 
+def fetch_ai_citations(book_title, author_name):
+    """
+    Use Gemini to find books mentioned within the text (citations/allusions).
+    """
+    if not client:
+        return []
+
+    try:
+        model_name = 'gemini-2.0-flash'
+        prompt = f"""Analyze the text of '{book_title}' by {author_name}.
+Identify real-world books, poems, or plays that are explicitly mentioned, read by characters, or significantly alluded to within the narrative.
+Do NOT include books that just influenced the author but are not in the text.
+For each found work, provide a brief 'context' explaining where or how it appears (e.g., "Read by Character X in Chapter 5").
+Return ONLY a JSON array of objects with keys 'title', 'author', and 'context'.
+Example: [{{"title": "The Mysteries of Udolpho", "author": "Ann Radcliffe", "context": "Read by Catherine Morland who expects similar gothic events."}}]"""
+
+        response = client.models.generate_content(
+            model=model_name,
+            contents=[prompt]
+        )
+        text = response.text
+
+        # Clean up code blocks if present
+        if text.startswith("```json"):
+            text = text[7:]
+        if text.endswith("```"):
+            text = text[:-3]
+
+        citations = json.loads(text.strip())
+
+        results = []
+        for cit in citations:
+            results.append({
+                "title": cit.get("title"),
+                "author": cit.get("author"),
+                "context": cit.get("context", "Mentioned in text"),
+                "type": "citation"
+            })
+        return results
+    except Exception as e:
+        logger.error(f"Error fetching AI citations: {e}")
+        return []
+
 def save_research_to_history(data):
     """Saves the research data to the history directory."""
     try:
@@ -189,11 +232,15 @@ def get_related_books_data(query):
 
     # 2. Parallel Fetching (Sequential here for simplicity, but could be async)
 
-    # Influences
+    # Influences (Wikidata)
     influences = fetch_wikidata_influences(core_book['author_name'])
     results.extend(influences)
 
-    # Recommendations
+    # Citations (AI - Books mentioned in text)
+    citations = fetch_ai_citations(core_book['title'], core_book['author_name'])
+    results.extend(citations)
+
+    # Recommendations (AI - Similar books)
     recommendations = fetch_ai_recommendations(core_book['title'], core_book['author_name'])
     results.extend(recommendations)
 
