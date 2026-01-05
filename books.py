@@ -3,16 +3,22 @@ import os
 import logging
 from google import genai
 import json
+try:
+    from config import GEMINI_API_KEY
+except ImportError:
+    GEMINI_API_KEY = None
+    logging.warning("Could not import config. GEMINI_API_KEY not found.")
 
 # Configure logging
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 # Configure Gemini
-GOOGLE_API_KEY = os.environ.get("GOOGLE_API_KEY")
 client = None
-if GOOGLE_API_KEY:
-    client = genai.Client(api_key=GOOGLE_API_KEY)
+if GEMINI_API_KEY:
+    client = genai.Client(api_key=GEMINI_API_KEY)
+else:
+    logger.warning("GEMINI_API_KEY is missing. AI features will be disabled.")
 
 USER_AGENT = "RabbitHoleBookExplorer/1.0 (kyle.butz@example.com)" # Replace with valid contact if possible
 
@@ -113,7 +119,7 @@ def fetch_ai_recommendations(book_title, author_name):
         return []
 
     try:
-        model_name = 'gemini-1.5-pro-latest' # Or gemini-2.0-flash
+        model_name = 'gemini-2.0-flash'
         prompt = (f"Based on discussions from Reddit, Goodreads, and literary forums, "
                   f"what are 3 books consistently recommended to readers who enjoyed '{book_title}' by {author_name}? "
                   f"Return ONLY a JSON array of objects with keys 'title' and 'author'. "
