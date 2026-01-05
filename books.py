@@ -1,7 +1,7 @@
 import requests
 import os
 import logging
-import google.generativeai as genai
+from google import genai
 import json
 
 # Configure logging
@@ -10,8 +10,11 @@ logger = logging.getLogger(__name__)
 
 # Configure Gemini
 GOOGLE_API_KEY = os.environ.get("GOOGLE_API_KEY")
+client = None
 if GOOGLE_API_KEY:
-    genai.configure(api_key=GOOGLE_API_KEY)
+    client = genai.Client(api_key=GOOGLE_API_KEY)
+
+USER_AGENT = "RabbitHoleBookExplorer/1.0 (kyle.butz@example.com)" # Replace with valid contact if possible
 
 def search_book_open_library(query):
     """
@@ -20,7 +23,8 @@ def search_book_open_library(query):
     try:
         url = "https://openlibrary.org/search.json"
         params = {"q": query, "limit": 1}
-        response = requests.get(url, params=params)
+        headers = {"User-Agent": USER_AGENT}
+        response = requests.get(url, params=params, headers=headers)
         response.raise_for_status()
         data = response.json()
 
@@ -73,7 +77,8 @@ def fetch_wikidata_influences(author_name):
     """
 
     try:
-        response = requests.get(url, params={'format': 'json', 'query': sparql_query})
+        headers = {"User-Agent": USER_AGENT}
+        response = requests.get(url, params={'format': 'json', 'query': sparql_query}, headers=headers)
         response.raise_for_status()
         data = response.json()
 
@@ -102,19 +107,22 @@ def fetch_ai_recommendations(book_title, author_name):
     """
     Use Gemini to get recommendations.
     """
-    if not GOOGLE_API_KEY:
+    if not client:
         logger.warning("No Google API Key found. Skipping AI recommendations.")
         # Fallback or empty
         return []
 
     try:
-        model = genai.GenerativeModel('gemini-1.5-pro-latest') # Or gemini-pro
+        model_name = 'gemini-1.5-pro-latest' # Or gemini-2.0-flash
         prompt = (f"Based on discussions from Reddit, Goodreads, and literary forums, "
                   f"what are 3 books consistently recommended to readers who enjoyed '{book_title}' by {author_name}? "
                   f"Return ONLY a JSON array of objects with keys 'title' and 'author'. "
                   f"Example: [{{\"title\": \"The Light Fantastic\", \"author\": \"Terry Pratchett\"}}]")
 
-        response = model.generate_content(prompt)
+        response = client.models.generate_content(
+            model=model_name,
+            contents=[prompt]
+        )
         text = response.text
 
         # Clean up code blocks if present

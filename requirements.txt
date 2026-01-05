@@ -2,4 +2,4 @@ fastapi
 uvicorn
 wikipedia
 requests
-google-generativeai
+google-genai
