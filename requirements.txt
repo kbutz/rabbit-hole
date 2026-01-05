@@ -1,3 +1,6 @@
 fastapi
 uvicorn
 wikipedia
+requests
+google-genai
+PyYAML

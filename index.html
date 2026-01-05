@@ -41,6 +41,10 @@
 <body>
     <div id="title">Rabbit Hole</div>
     <div id="input-container">
+        <select id="mode-selector">
+            <option value="wiki">Wikipedia Concept</option>
+            <option value="book">Book Explorer</option>
+        </select>
         <input type="text" id="topic-input" placeholder="Enter a topic and press Enter...">
     </div>
     <div id="graph-container"></div>
@@ -48,6 +52,7 @@
     <script type="text/javascript">
         const container = document.getElementById('graph-container');
         const topicInput = document.getElementById('topic-input');
+        const modeSelector = document.getElementById('mode-selector');
         const nodes = new vis.DataSet();
         const edges = new vis.DataSet();
         let network = null;
@@ -91,26 +96,84 @@
         }
 
         async function expandTopic(topic) {
-            addNode(topic);
-            try {
-                const response = await fetch(`/expand?topic=${encodeURIComponent(topic)}`);
-                if (!response.ok) {
-                    throw new Error(`HTTP error! status: ${response.status}`);
-                }
-                const data = await response.json();
+            const mode = modeSelector.value;
 
-                if (data.related && data.related.length > 0) {
-                    data.related.forEach(relatedTopic => {
-                        if (!nodes.get(relatedTopic)) {
-                            addNode(relatedTopic);
-                            edges.add({ from: topic, to: relatedTopic });
-                        }
-                    });
-                } else {
-                    console.warn(`No related topics found for ${topic}`);
+            if (mode === 'wiki') {
+                addNode(topic);
+                try {
+                    const response = await fetch(`/expand?topic=${encodeURIComponent(topic)}`);
+                    if (!response.ok) {
+                        throw new Error(`HTTP error! status: ${response.status}`);
+                    }
+                    const data = await response.json();
+
+                    if (data.related && data.related.length > 0) {
+                        data.related.forEach(relatedTopic => {
+                            if (!nodes.get(relatedTopic)) {
+                                addNode(relatedTopic);
+                                edges.add({ from: topic, to: relatedTopic });
+                            }
+                        });
+                    } else {
+                        console.warn(`No related topics found for ${topic}`);
+                    }
+                } catch (error) {
+                    console.error('Error expanding topic:', error);
                 }
-            } catch (error) {
-                console.error('Error expanding topic:', error);
+            } else if (mode === 'book') {
+                try {
+                    const response = await fetch(`/api/books/related?book_title=${encodeURIComponent(topic)}`);
+                    if (!response.ok) {
+                        throw new Error(`HTTP error! status: ${response.status}`);
+                    }
+                    const data = await response.json();
+
+                    if (data.error) {
+                        console.error(data.error);
+                        return;
+                    }
+
+                    // Add source node
+                    const sourceNodeId = data.source_book.title;
+                    if (!nodes.get(sourceNodeId)) {
+                        nodes.add({
+                            id: sourceNodeId,
+                            label: sourceNodeId,
+                            title: `Source: ${data.source_book.title} by ${data.source_book.author_name}`,
+                            color: '#ffcccc' // Red-ish for source
+                        });
+                    }
+
+                    if (data.related && data.related.length > 0) {
+                        data.related.forEach(book => {
+                            if (!nodes.get(book.title)) {
+                                let color = '#97c2fc'; // Default blue
+                                if (book.type === 'influence') color = '#97c2fc'; // Blue
+                                if (book.type === 'recommendation') color = '#ffcc99'; // Orange
+                                if (book.type === 'citation') color = '#99ff99'; // Green
+
+                                let tooltip = `${book.type}: ${book.title} by ${book.author}`;
+                                if (book.reason) {
+                                    tooltip += `\n\nWhy: ${book.reason}`;
+                                } else if (book.context) {
+                                     tooltip += `\n\nContext: ${book.context}`;
+                                } else if (book.relation_detail) {
+                                     tooltip += `\n\nRelation: ${book.relation_detail}`;
+                                }
+
+                                nodes.add({
+                                    id: book.title,
+                                    label: book.title,
+                                    title: tooltip,
+                                    color: color
+                                });
+                                edges.add({ from: sourceNodeId, to: book.title });
+                            }
+                        });
+                    }
+                } catch (error) {
+                    console.error('Error fetching related books:', error);
+                }
             }
             network.fit();
         }
