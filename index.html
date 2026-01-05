@@ -151,10 +151,17 @@
                                 if (book.type === 'influence') color = '#97c2fc'; // Blue
                                 if (book.type === 'recommendation') color = '#ffcc99'; // Orange
 
+                                let tooltip = `${book.type}: ${book.title} by ${book.author}`;
+                                if (book.reason) {
+                                    tooltip += `\n\nWhy: ${book.reason}`;
+                                } else if (book.relation_detail) {
+                                     tooltip += `\n\nRelation: ${book.relation_detail}`;
+                                }
+
                                 nodes.add({
                                     id: book.title,
                                     label: book.title,
-                                    title: `${book.type}: ${book.title} by ${book.author}`,
+                                    title: tooltip,
                                     color: color
                                 });
                                 edges.add({ from: sourceNodeId, to: book.title });

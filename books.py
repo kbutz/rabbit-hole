@@ -3,6 +3,9 @@ import os
 import logging
 from google import genai
 import json
+import time
+from datetime import datetime
+
 try:
     from config import GEMINI_API_KEY
 except ImportError:
@@ -111,19 +114,19 @@ def fetch_wikidata_influences(author_name):
 
 def fetch_ai_recommendations(book_title, author_name):
     """
-    Use Gemini to get recommendations.
+    Use Gemini to get recommendations with context.
     """
     if not client:
         logger.warning("No Google API Key found. Skipping AI recommendations.")
-        # Fallback or empty
         return []
 
     try:
         model_name = 'gemini-2.0-flash'
-        prompt = (f"Based on discussions from Reddit, Goodreads, and literary forums, "
-                  f"what are 3 books consistently recommended to readers who enjoyed '{book_title}' by {author_name}? "
-                  f"Return ONLY a JSON array of objects with keys 'title' and 'author'. "
-                  f"Example: [{{\"title\": \"The Light Fantastic\", \"author\": \"Terry Pratchett\"}}]")
+        prompt = f"""Based on discussions from Reddit, Goodreads, and literary forums, 
+what are 3 books consistently recommended to readers who enjoyed '{book_title}' by {author_name}? 
+For each book, provide a short 'reason' (1 sentence) explaining WHY it is recommended (e.g., similar prose, themes, or vibe). 
+Return ONLY a JSON array of objects with keys 'title', 'author', and 'reason'. 
+Example: [{{"title": "The Light Fantastic", "author": "Terry Pratchett", "reason": "It continues the comedic fantasy style with the same witty tone."}}]"""
 
         response = client.models.generate_content(
             model=model_name,
@@ -144,12 +147,26 @@ def fetch_ai_recommendations(book_title, author_name):
             results.append({
                 "title": rec.get("title"),
                 "author": rec.get("author"),
+                "reason": rec.get("reason", "Recommended by AI"),
                 "type": "recommendation"
             })
         return results
     except Exception as e:
         logger.error(f"Error fetching AI recommendations: {e}")
         return []
+
+def save_research_to_history(data):
+    """Saves the research data to the history directory."""
+    try:
+        safe_title = "".join([c for c in data['source_book']['title'] if c.isalnum() or c in (' ', '-', '_')]).strip().replace(' ', '_')
+        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+        filename = f"history/{safe_title}_{timestamp}.json"
+        
+        with open(filename, 'w') as f:
+            json.dump(data, f, indent=2)
+        logger.info(f"Saved research to {filename}")
+    except Exception as e:
+        logger.error(f"Failed to save history: {e}")
 
 def get_related_books_data(query):
     """
@@ -180,10 +197,12 @@ def get_related_books_data(query):
     recommendations = fetch_ai_recommendations(core_book['title'], core_book['author_name'])
     results.extend(recommendations)
 
-    # We could add Open Library "works" links here if we find an API for citations
-    # currently Open Library doesn't expose citations easily in the free API.
-
-    return {
+    data = {
         "source_book": core_book,
         "related": results
     }
+    
+    # Save history
+    save_research_to_history(data)
+
+    return data
