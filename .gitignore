@@ -8,3 +8,4 @@ venv/
 config.yml
 history/
 
+*.log
