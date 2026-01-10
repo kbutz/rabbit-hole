@@ -24,38 +24,197 @@
             color: #333;
             z-index: 10;
         }
+        
+        /* Updated Input Container - Card Style */
         #input-container {
             position: absolute;
             top: 60px;
             left: 20px;
             z-index: 10;
-        }
-        #input-container input {
-            padding: 8px;
-            font-size: 14px;
+            background: rgba(255, 255, 255, 0.95);
+            padding: 20px;
+            border-radius: 12px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
             width: 300px;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            backdrop-filter: blur(5px);
+        }
+        
+        /* Toggle Switch - Segmented Control */
+        .mode-toggle {
+            display: flex;
+            background: #e0e0e0;
+            border-radius: 8px;
+            padding: 4px;
+            gap: 4px;
+        }
+        .mode-btn {
+            flex: 1;
+            border: none;
+            background: transparent;
+            padding: 8px;
+            cursor: pointer;
+            border-radius: 6px;
+            font-size: 13px;
+            font-weight: 600;
+            color: #666;
+            transition: all 0.2s ease;
+        }
+        .mode-btn.active {
+            background: white;
+            color: #333;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        
+        /* Styled Input */
+        #topic-input {
+            padding: 12px;
+            font-size: 15px;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            width: 100%;
+            box-sizing: border-box;
+            transition: border-color 0.2s;
+        }
+        #topic-input:focus {
+            outline: none;
+            border-color: #97c2fc;
+        }
+
+        /* Book Loader */
+        #loader-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(255, 255, 255, 0.7);
+            z-index: 100; /* Above everything */
+            display: none;
+            justify-content: center;
+            align-items: center;
+            flex-direction: column;
+            gap: 20px;
+        }
+        .book-loader {
+            --color: #333;
+            width: 48px;
+            height: 32px;
+            position: relative;
+            margin: 0 auto;
+        }
+        .book-loader div {
+            width: 100%;
+            height: 100%;
+            position: absolute;
+            left: 0;
+            top: 0;
+            border: 2px solid var(--color);
+            border-radius: 2px 8px 8px 2px;
+            border-left: none;
+            background: #fff;
+            transform-origin: 0 50%;
+            animation: flip 1.5s infinite linear;
+            box-sizing: border-box;
+        }
+        .book-loader div:nth-child(1) { animation-delay: 0s; }
+        .book-loader div:nth-child(2) { animation-delay: -0.5s; }
+        .book-loader div:nth-child(3) { animation-delay: -1s; }
+        
+        @keyframes flip {
+            0% { transform: perspective(200px) rotateY(0deg); opacity: 0; }
+            20% { opacity: 1; }
+            50% { transform: perspective(200px) rotateY(-180deg); }
+            100% { transform: perspective(200px) rotateY(-180deg); opacity: 0; }
+        }
+
+        /* Details Panel */
+        #details-panel {
+            position: fixed;
+            top: 0;
+            right: 0;
+            width: 350px;
+            height: 100%;
+            background: rgba(255, 255, 255, 0.95);
+            box-shadow: -2px 0 5px rgba(0,0,0,0.1);
+            overflow-y: auto;
+            padding: 20px;
+            box-sizing: border-box;
+            z-index: 20;
+            transform: translateX(100%);
+            transition: transform 0.3s ease-in-out;
+        }
+        #details-panel.open {
+            transform: translateX(0);
+        }
+        .detail-section {
+            margin-bottom: 25px;
+        }
+        .detail-section h3 {
+            border-bottom: 2px solid #ddd;
+            padding-bottom: 5px;
+            margin-bottom: 10px;
+            color: #333;
+            font-size: 18px;
+        }
+        .book-item {
+            margin-bottom: 15px;
+            padding: 10px;
+            background: #fff;
+            border: 1px solid #eee;
+            border-radius: 4px;
+        }
+        .book-title {
+            font-weight: bold;
+            color: #000;
+        }
+        .book-author {
+            font-style: italic;
+            color: #666;
+            font-size: 0.9em;
+        }
+        .book-meta {
+            margin-top: 5px;
+            font-size: 0.85em;
+            color: #444;
         }
     </style>
     <script src="https://unpkg.com/vis-network/standalone/umd/vis-network.min.js"></script>
 </head>
 <body>
     <div id="title">Rabbit Hole</div>
+    
+    <!-- Updated Input UI -->
     <div id="input-container">
-        <select id="mode-selector">
-            <option value="wiki">Wikipedia Concept</option>
-            <option value="book">Book Explorer</option>
-        </select>
-        <input type="text" id="topic-input" placeholder="Enter a topic and press Enter...">
+        <div class="mode-toggle">
+            <button class="mode-btn" id="mode-wiki" onclick="setMode('wiki')">Wikipedia</button>
+            <button class="mode-btn active" id="mode-book" onclick="setMode('book')">Book Explorer</button>
+        </div>
+        <input type="text" id="topic-input" placeholder="Enter a book title (e.g. 'Dune')..." autofocus>
     </div>
+
+    <!-- Loader -->
+    <div id="loader-overlay">
+        <div class="book-loader">
+            <div></div><div></div><div></div>
+        </div>
+        <div style="font-weight: 500; color: #555;">Researching...</div>
+    </div>
+
+    <div id="details-panel"></div>
     <div id="graph-container"></div>
 
     <script type="text/javascript">
         const container = document.getElementById('graph-container');
         const topicInput = document.getElementById('topic-input');
-        const modeSelector = document.getElementById('mode-selector');
+        const detailsPanel = document.getElementById('details-panel');
+        const loaderOverlay = document.getElementById('loader-overlay');
         const nodes = new vis.DataSet();
         const edges = new vis.DataSet();
         let network = null;
+        let currentMode = 'book'; // Default mode
 
         const data = { nodes: nodes, edges: edges };
         const options = {
@@ -89,18 +248,92 @@
             }
         };
 
+        function setMode(mode) {
+            currentMode = mode;
+            document.getElementById('mode-wiki').classList.toggle('active', mode === 'wiki');
+            document.getElementById('mode-book').classList.toggle('active', mode === 'book');
+            
+            // Update placeholder
+            if (mode === 'wiki') {
+                topicInput.placeholder = "Enter a concept (e.g. 'Black Hole')...";
+            } else {
+                topicInput.placeholder = "Enter a book title (e.g. 'Dune')...";
+            }
+        }
+
         function addNode(topic) {
             if (!nodes.get(topic)) {
                 nodes.add({ id: topic, label: topic, title: `Expand ${topic}` });
             }
         }
 
-        async function expandTopic(topic) {
-            const mode = modeSelector.value;
+        function renderDetails(data) {
+            detailsPanel.innerHTML = '';
+            detailsPanel.classList.add('open');
 
-            if (mode === 'wiki') {
-                addNode(topic);
-                try {
+            // Helper to create sections
+            const createSection = (title, items, renderer) => {
+                if (!items || items.length === 0) return '';
+                let html = `<div class="detail-section"><h3>${title}</h3>`;
+                items.forEach(item => {
+                    html += renderer(item);
+                });
+                html += '</div>';
+                return html;
+            };
+
+            // 1. Source Book
+            if (data.source_book) {
+                detailsPanel.innerHTML += `
+                    <div class="detail-section">
+                        <h3>Source Book</h3>
+                        <div class="book-item" style="border-left: 4px solid #ffcccc;">
+                            <div class="book-title">${data.source_book.title}</div>
+                            <div class="book-author">by ${data.source_book.author_name}</div>
+                        </div>
+                    </div>`;
+            }
+
+            // Group related items
+            const citations = data.related.filter(i => i.type === 'citation');
+            const influences = data.related.filter(i => i.type === 'influence');
+            const recommendations = data.related.filter(i => i.type === 'recommendation');
+
+            // 2. Citations
+            detailsPanel.innerHTML += createSection('Citations (In-Text)', citations, item => `
+                <div class="book-item" style="border-left: 4px solid #99ff99;">
+                    <div class="book-title">${item.title}</div>
+                    <div class="book-author">by ${item.author}</div>
+                    <div class="book-meta"><strong>Context:</strong> ${item.context || 'Mentioned'}</div>
+                </div>
+            `);
+
+            // 3. Influences
+            detailsPanel.innerHTML += createSection('Influences & Connections', influences, item => `
+                <div class="book-item" style="border-left: 4px solid #97c2fc;">
+                    <div class="book-title">${item.title}</div>
+                    <div class="book-author">by ${item.author}</div>
+                    <div class="book-meta"><strong>Relation:</strong> ${item.relation_detail || 'Connected'}</div>
+                </div>
+            `);
+
+            // 4. Recommendations
+            detailsPanel.innerHTML += createSection('Community Recommendations', recommendations, item => `
+                <div class="book-item" style="border-left: 4px solid #ffcc99;">
+                    <div class="book-title">${item.title}</div>
+                    <div class="book-author">by ${item.author}</div>
+                    <div class="book-meta"><strong>Why:</strong> ${item.reason || 'Recommended'}</div>
+                </div>
+            `);
+        }
+
+        async function expandTopic(topic) {
+            loaderOverlay.style.display = 'flex'; // Show loader
+
+            try {
+                if (currentMode === 'wiki') {
+                    detailsPanel.classList.remove('open'); 
+                    addNode(topic);
                     const response = await fetch(`/expand?topic=${encodeURIComponent(topic)}`);
                     if (!response.ok) {
                         throw new Error(`HTTP error! status: ${response.status}`);
@@ -117,11 +350,7 @@
                     } else {
                         console.warn(`No related topics found for ${topic}`);
                     }
-                } catch (error) {
-                    console.error('Error expanding topic:', error);
-                }
-            } else if (mode === 'book') {
-                try {
+                } else if (currentMode === 'book') {
                     const response = await fetch(`/api/books/related?book_title=${encodeURIComponent(topic)}`);
                     if (!response.ok) {
                         throw new Error(`HTTP error! status: ${response.status}`);
@@ -130,8 +359,12 @@
 
                     if (data.error) {
                         console.error(data.error);
+                        alert(data.error); // Simple feedback
                         return;
                     }
+
+                    // Render details panel
+                    renderDetails(data);
 
                     // Add source node
                     const sourceNodeId = data.source_book.title;
@@ -171,16 +404,21 @@
                             }
                         });
                     }
-                } catch (error) {
-                    console.error('Error fetching related books:', error);
                 }
+                network.fit();
+            } catch (error) {
+                console.error('Error expanding topic:', error);
+                alert("An error occurred while fetching data.");
+            } finally {
+                loaderOverlay.style.display = 'none'; // Hide loader
             }
-            network.fit();
         }
 
         function startNewTopic(topic) {
             nodes.clear();
             edges.clear();
+            detailsPanel.innerHTML = '';
+            detailsPanel.classList.remove('open');
             expandTopic(topic);
         }
 
